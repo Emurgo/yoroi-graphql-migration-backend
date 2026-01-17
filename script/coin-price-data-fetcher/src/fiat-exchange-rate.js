@@ -29,7 +29,7 @@ async function start(): Promise<void> {
         const cache: Cache = require(config.exchangeRateCachePath);
         _logger.info('cached exchange rate', cache);
         /*
-          Sometimes openexchangerates keeps returning a stale timestamp for a while.
+          Sometimes fixer keeps returning a stale timestamp for a while.
           When this happens, we don't want to re-query every time to avoid
           exhausting the query quota.
         */
@@ -47,7 +47,7 @@ async function start(): Promise<void> {
 
 
       const response = await fetch(
-        `https://openexchangerates.org/api/latest.json?app_id=${config.apiKeys.openexchangerates}&base=USD&symbols=EUR,CNY,JPY,KRW,BRL`,
+        `https://data.fixer.io/api/latest?access_key=${config.apiKeys.fixer}&base=USD&symbols=EUR,CNY,JPY,KRW,BRL`,
         {},
         config.fetchTimeout,
         'fetch timeout'
@@ -57,6 +57,9 @@ async function start(): Promise<void> {
       }
       const json = await response.json();
       _logger.info('response', json);
+      if (json.success === false) {
+        throw new Error(`error response: ${JSON.stringify(json.error)}`);
+      }
       if (!validateRates(json.rates)) {
         throw new Error('invalid response');
       }

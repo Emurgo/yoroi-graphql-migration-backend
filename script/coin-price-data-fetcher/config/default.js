@@ -18,6 +18,7 @@ module.exports  = {
     nomics: process.env.API_KEY_NOMICS,
     cryptoapis: process.env.API_KEY_CRYPTOAPIS,
     openexchangerates: process.env.API_KEY_OPENEXCHANGERATES,
+    fixer: process.env.API_KEY_FIXER,
   },
 
   privKeyData: process.env.COIN_PRICE_PRIV_KEY,
