@@ -29,7 +29,7 @@ async function start(): Promise<void> {
         const cache: Cache = require(config.exchangeRateCachePath);
         _logger.info('cached exchange rate', cache);
         /*
-          Sometimes openexchangerates keeps returning a stale timestamp for a while.
+          Sometimes fixer keeps returning a stale timestamp for a while.
           When this happens, we don't want to re-query every time to avoid
           exhausting the query quota.
         */
@@ -47,7 +47,7 @@ async function start(): Promise<void> {
 
 
       const response = await fetch(
-        `https://openexchangerates.org/api/latest.json?app_id=${config.apiKeys.openexchangerates}&base=USD&symbols=EUR,CNY,JPY,KRW,BRL`,
+        `https://data.fixer.io/api/latest?access_key=${config.apiKeys.fixer}&symbols=USD,EUR,CNY,JPY,KRW,BRL`,
         {},
         config.fetchTimeout,
         'fetch timeout'
@@ -57,11 +57,15 @@ async function start(): Promise<void> {
       }
       const json = await response.json();
       _logger.info('response', json);
+      if (json.success === false) {
+        throw new Error(`error response: ${JSON.stringify(json.error)}`);
+      }
       if (!validateRates(json.rates)) {
         throw new Error('invalid response');
       }
-      rates = json.rates;
-      let cache: Cache = { response: json, timestamp: Date.now(), version: 1 };
+      const usdRate = json.rates.USD;
+      rates = convertFromEurBase(json.rates, usdRate);
+      let cache: Cache = { response: { ...json, rates }, timestamp: Date.now(), version: 1 };
       try {
         fs.writeFileSync(config.exchangeRateCachePath, JSON.stringify(cache));
       } catch (error) {
@@ -87,12 +91,27 @@ function getFromUsd(to: string): number {
 }
 
 function validateRates(rates/*: Object*/) {
-  for (const currency of config.targetFiatCurrencies.filter(c => c !== 'USD')) {
+  for (const currency of config.targetFiatCurrencies) {
     if (typeof rates[currency] !== 'number') {
       return false;
     }
   }
+  if (typeof rates.USD !== 'number') {
+    return false;
+  }
   return true;
+}
+
+function convertFromEurBase(ratesFromEur: Rates, usdRate: number): Rates {
+  const converted: Rates = {};
+  for (const currency of config.targetFiatCurrencies.filter(c => c !== 'USD')) {
+    if (currency === 'EUR') {
+      converted.EUR = 1 / usdRate;
+    } else {
+      converted[currency] = ratesFromEur[currency] / usdRate;
+    }
+  }
+  return converted;
 }
 
 module.exports = { start, stop, getFromUsd };
