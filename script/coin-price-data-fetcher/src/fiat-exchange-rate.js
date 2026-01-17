@@ -47,7 +47,7 @@ async function start(): Promise<void> {
 
 
       const response = await fetch(
-        `https://data.fixer.io/api/latest?access_key=${config.apiKeys.fixer}&base=USD&symbols=EUR,CNY,JPY,KRW,BRL`,
+        `https://data.fixer.io/api/latest?access_key=${config.apiKeys.fixer}&symbols=USD,EUR,CNY,JPY,KRW,BRL`,
         {},
         config.fetchTimeout,
         'fetch timeout'
@@ -63,8 +63,9 @@ async function start(): Promise<void> {
       if (!validateRates(json.rates)) {
         throw new Error('invalid response');
       }
-      rates = json.rates;
-      let cache: Cache = { response: json, timestamp: Date.now(), version: 1 };
+      const usdRate = json.rates.USD;
+      rates = convertFromEurBase(json.rates, usdRate);
+      let cache: Cache = { response: { ...json, rates }, timestamp: Date.now(), version: 1 };
       try {
         fs.writeFileSync(config.exchangeRateCachePath, JSON.stringify(cache));
       } catch (error) {
@@ -90,12 +91,27 @@ function getFromUsd(to: string): number {
 }
 
 function validateRates(rates/*: Object*/) {
-  for (const currency of config.targetFiatCurrencies.filter(c => c !== 'USD')) {
+  for (const currency of config.targetFiatCurrencies) {
     if (typeof rates[currency] !== 'number') {
       return false;
     }
   }
+  if (typeof rates.USD !== 'number') {
+    return false;
+  }
   return true;
+}
+
+function convertFromEurBase(ratesFromEur: Rates, usdRate: number): Rates {
+  const converted: Rates = {};
+  for (const currency of config.targetFiatCurrencies.filter(c => c !== 'USD')) {
+    if (currency === 'EUR') {
+      converted.EUR = 1 / usdRate;
+    } else {
+      converted[currency] = ratesFromEur[currency] / usdRate;
+    }
+  }
+  return converted;
 }
 
 module.exports = { start, stop, getFromUsd };
